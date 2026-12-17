@@ -1,0 +1,31 @@
+{
+  "Brand": {
+    "name": "e-Wakeel",
+    "tagline": "Digital court diary for Pakistani law firms"
+  },
+  "Nav": {
+    "features": "Features",
+    "login": "Login",
+    "signup": "Sign up",
+    "dashboard": "Dashboard",
+    "diary": "Diary",
+    "cases": "Cases",
+    "clients": "Clients",
+    "staff": "Staff",
+    "reports": "Reports",
+    "audit": "Audit log",
+    "firms": "Firms",
+    "master": "Master data",
+    "notifications": "Notifications",
+    "profile": "Profile",
+    "logout": "Log out"
+  },
+  "Common": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "search": "Search",
+    "loading": "Loading…",
+    "empty": "Nothing here yet",
+    "error": "Something went wrong"
+  }
+}
