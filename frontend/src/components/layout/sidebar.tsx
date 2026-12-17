@@ -15,6 +15,11 @@ import {
   ChevronLeft,
   ChevronRight,
   Scale,
+  ClipboardList,
+  Wallet,
+  FolderOpen,
+  CheckSquare,
+  Activity,
 } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
@@ -38,6 +43,13 @@ const items: NavItem[] = [
     permission: "diary",
   },
   {
+    href: "/app/intake",
+    label: "Intake",
+    icon: ClipboardList,
+    roles: ["firm_admin", "junior", "munshi", "super_admin"],
+    permission: "intake",
+  },
+  {
     href: "/app/cases",
     label: "Cases",
     icon: Briefcase,
@@ -50,6 +62,34 @@ const items: NavItem[] = [
     icon: Users,
     roles: ["firm_admin", "super_admin"],
     permission: "clients",
+  },
+  {
+    href: "/app/documents",
+    label: "Documents",
+    icon: FolderOpen,
+    roles: ["firm_admin", "junior", "munshi", "super_admin"],
+    permission: "documents",
+  },
+  {
+    href: "/app/tasks",
+    label: "Tasks",
+    icon: CheckSquare,
+    roles: ["firm_admin", "junior", "munshi", "super_admin"],
+    permission: "tasks",
+  },
+  {
+    href: "/app/billing",
+    label: "Billing",
+    icon: Wallet,
+    roles: ["firm_admin", "super_admin"],
+    permission: "billing",
+  },
+  {
+    href: "/app/ops",
+    label: "Ops KPIs",
+    icon: Activity,
+    roles: ["firm_admin", "super_admin"],
+    permission: "ops",
   },
   {
     href: "/app/staff",

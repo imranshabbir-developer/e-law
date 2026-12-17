@@ -1,3 +1,5 @@
+from django.conf import settings
+from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
@@ -15,4 +17,11 @@ urlpatterns = [
     path("api/notifications/", include("apps.notifications.urls")),
     path("api/audit/", include("apps.audit.urls")),
     path("api/reports/", include("apps.reports.urls")),
+    path("api/intake/", include("apps.intake.urls")),
+    path("api/billing/", include("apps.billing.urls")),
+    path("api/documents/", include("apps.documents.urls")),
+    path("api/tasks/", include("apps.tasks.urls")),
 ]
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

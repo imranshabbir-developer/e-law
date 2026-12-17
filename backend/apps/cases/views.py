@@ -5,7 +5,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import UserRole
 from apps.audit.services import log_action
-from apps.cases.models import Case, MiscApplication, Notice
+from apps.cases.models import Case, MiscApplication, Notice, NoticeAttempt
 from apps.cases.serializers import (
     CaseCreateSerializer,
     CaseDetailSerializer,
@@ -14,6 +14,7 @@ from apps.cases.serializers import (
     HearingCreateSerializer,
     HearingSerializer,
     MiscApplicationSerializer,
+    NoticeAttemptSerializer,
     NoticeSerializer,
     ReopenSerializer,
 )
@@ -163,10 +164,40 @@ class NoticeListCreateView(generics.ListCreateAPIView):
         )
 
     def get_queryset(self):
-        return Notice.objects.filter(case=self.get_case())
+        return Notice.objects.filter(case=self.get_case()).prefetch_related("attempts")
 
     def perform_create(self, serializer):
         serializer.save(case=self.get_case())
+
+
+class NoticeDetailView(generics.RetrieveUpdateAPIView):
+    permission_classes = [IsFirmStaff]
+    serializer_class = NoticeSerializer
+
+    def get_queryset(self):
+        case_ids = scope_cases_for_user(Case.objects.all(), self.request.user).values_list(
+            "id", flat=True
+        )
+        return Notice.objects.filter(case_id__in=case_ids).prefetch_related("attempts")
+
+
+class NoticeAttemptListCreateView(generics.ListCreateAPIView):
+    permission_classes = [IsFirmStaff]
+    serializer_class = NoticeAttemptSerializer
+
+    def get_notice(self):
+        case_ids = scope_cases_for_user(Case.objects.all(), self.request.user).values_list(
+            "id", flat=True
+        )
+        return generics.get_object_or_404(
+            Notice.objects.filter(case_id__in=case_ids), pk=self.kwargs["notice_id"]
+        )
+
+    def get_queryset(self):
+        return NoticeAttempt.objects.filter(notice=self.get_notice())
+
+    def perform_create(self, serializer):
+        serializer.save(notice=self.get_notice(), recorded_by=self.request.user)
 
 
 class MiscAppListCreateView(generics.ListCreateAPIView):

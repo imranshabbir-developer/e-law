@@ -43,6 +43,10 @@ INSTALLED_APPS = [
     "apps.notifications",
     "apps.audit",
     "apps.reports",
+    "apps.intake",
+    "apps.billing",
+    "apps.documents",
+    "apps.tasks",
 ]
 
 MIDDLEWARE = [
@@ -103,6 +107,8 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 CORS_ALLOWED_ORIGINS = [

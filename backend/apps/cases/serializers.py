@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from apps.accounts.models import UserRole
-from apps.cases.models import Case, Hearing, MiscApplication, Notice, Party
+from apps.cases.models import Case, Hearing, MiscApplication, Notice, NoticeAttempt, Party
 from apps.cases.services import (
     apply_hearing_update,
     check_city_conflict,
@@ -64,10 +64,47 @@ class ClientHearingSerializer(HearingSerializer):
         fields = tuple(f for f in HearingSerializer.Meta.fields if f != "internal_note")
 
 
+class NoticeAttemptSerializer(serializers.ModelSerializer):
+    recorded_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = NoticeAttempt
+        fields = (
+            "id",
+            "attempt_date",
+            "mode",
+            "result",
+            "notes",
+            "recorded_by",
+            "recorded_by_name",
+            "created_at",
+        )
+        read_only_fields = ("id", "recorded_by", "created_at")
+
+    def get_recorded_by_name(self, obj):
+        if not obj.recorded_by_id:
+            return None
+        return obj.recorded_by.get_full_name() or obj.recorded_by.username
+
+
 class NoticeSerializer(serializers.ModelSerializer):
+    attempts = NoticeAttemptSerializer(many=True, read_only=True)
+
     class Meta:
         model = Notice
-        fields = ("id", "issued_to", "issue_date", "served_status", "notes", "created_at")
+        fields = (
+            "id",
+            "issued_to",
+            "issue_date",
+            "served_status",
+            "service_mode",
+            "return_date",
+            "acknowledgment_ref",
+            "process_server",
+            "notes",
+            "attempts",
+            "created_at",
+        )
         read_only_fields = ("id", "created_at")
 
 
@@ -120,8 +157,9 @@ class CaseListSerializer(serializers.ModelSerializer):
 class CaseDetailSerializer(serializers.ModelSerializer):
     parties = PartySerializer(many=True, required=False)
     hearings = serializers.SerializerMethodField()
-    notices = NoticeSerializer(many=True, read_only=True)
+    notices = serializers.SerializerMethodField()
     misc_applications = MiscApplicationSerializer(many=True, read_only=True)
+    timeline = serializers.SerializerMethodField()
     category_name = serializers.CharField(source="category.name", read_only=True)
     court_name = serializers.CharField(source="court.name", read_only=True)
     district_name = serializers.CharField(source="district.name", read_only=True)
@@ -185,6 +223,7 @@ class CaseDetailSerializer(serializers.ModelSerializer):
             "hearings",
             "notices",
             "misc_applications",
+            "timeline",
             "duplicate_warnings",
             "city_conflict_warnings",
             "created_at",
@@ -202,6 +241,73 @@ class CaseDetailSerializer(serializers.ModelSerializer):
         if request and request.user.role == UserRole.CLIENT:
             return ClientHearingSerializer(qs, many=True).data
         return HearingSerializer(qs, many=True).data
+
+    def get_notices(self, obj):
+        qs = obj.notices.prefetch_related("attempts").all()
+        return NoticeSerializer(qs, many=True).data
+
+    def get_timeline(self, obj):
+        """Chronological client-safe case activity (no fees / internal notes)."""
+        request = self.context.get("request")
+        events = []
+        hearings = obj.hearings.select_related("outcome", "stage").all()
+        for h in hearings:
+            note = h.client_note if request and request.user.role == UserRole.CLIENT else (
+                h.client_note or h.internal_note
+            )
+            events.append(
+                {
+                    "type": "hearing",
+                    "date": h.hearing_date.isoformat() if h.hearing_date else None,
+                    "title": h.outcome.name if h.outcome_id else "Hearing",
+                    "summary": (h.proceedings or note or "")[:400],
+                    "meta": {
+                        "next_date": h.next_date.isoformat() if h.next_date else None,
+                        "stage": h.stage.name if h.stage_id else None,
+                    },
+                }
+            )
+        for n in obj.notices.all():
+            events.append(
+                {
+                    "type": "notice",
+                    "date": n.issue_date.isoformat() if n.issue_date else None,
+                    "title": f"Notice to {n.issued_to}",
+                    "summary": f"Status: {n.served_status}",
+                    "meta": {"served_status": n.served_status, "service_mode": n.service_mode},
+                }
+            )
+        for m in obj.misc_applications.all():
+            events.append(
+                {
+                    "type": "misc",
+                    "date": m.created_at.date().isoformat() if m.created_at else None,
+                    "title": m.application_type,
+                    "summary": m.notes[:400] if m.notes else m.status,
+                    "meta": {"status": m.status},
+                }
+            )
+        # Client-shared documents when documents app is available
+        try:
+            from apps.documents.models import Document, DocumentVisibility
+
+            docs = Document.objects.filter(case=obj, visibility=DocumentVisibility.CLIENT)
+            if request and request.user.role != UserRole.CLIENT:
+                docs = Document.objects.filter(case=obj)
+            for d in docs[:30]:
+                events.append(
+                    {
+                        "type": "document",
+                        "date": d.created_at.date().isoformat() if d.created_at else None,
+                        "title": d.title,
+                        "summary": d.category or "Document",
+                        "meta": {"id": d.id, "visibility": d.visibility},
+                    }
+                )
+        except Exception:
+            pass
+        events.sort(key=lambda e: e.get("date") or "", reverse=True)
+        return events
 
     def get_duplicate_warnings(self, obj):
         dups = find_duplicate_cases(

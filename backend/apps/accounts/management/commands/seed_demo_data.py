@@ -99,8 +99,8 @@ class Command(BaseCommand):
             "firm_admin",
             "mimranshabbir.developer@gmail.com",
             UserRole.FIRM_ADMIN,
-            "Asad",
-            "Malik",
+            "Imran",
+            "Shabbir",
             "0300-1111111",
         )
         junior = upsert_user(
@@ -383,6 +383,110 @@ class Command(BaseCommand):
                         "updated_at",
                     ]
                 )
+
+        # Phase 2+ sample: intake, billing, tasks, notice attempts
+        from apps.billing.models import Expense, FeeAgreement, FeeType, Invoice, Payment
+        from apps.cases.models import Notice, NoticeAttempt, ServiceMode, ServedStatus
+        from apps.intake.models import IntakeStatus, MatterIntake
+        from apps.tasks.models import FirmTask, TaskPriority, TaskStatus
+
+        sample_case = Case.objects.filter(firm=firm).order_by("id").first()
+        client_acc = ClientAccount.objects.filter(firm=firm).first()
+        MatterIntake.objects.get_or_create(
+            firm=firm,
+            prospective_name="Asif Mehmood (enquiry)",
+            defaults={
+                "phone": "0300-1112233",
+                "opposing_party": "City Development Authority",
+                "matter_summary": "Land acquisition compensation dispute — first consultation.",
+                "status": IntakeStatus.CONSULTING,
+                "assigned_advocate": junior,
+                "created_by": admin,
+                "expected_fee": 150000,
+            },
+        )
+        if client_acc:
+            agreement, _ = FeeAgreement.objects.get_or_create(
+                firm=firm,
+                title="Professional fee — demo retainer",
+                client_account=client_acc,
+                defaults={
+                    "case": sample_case,
+                    "fee_type": FeeType.RETAINER,
+                    "total_amount": 200000,
+                    "installment_count": 4,
+                    "created_by": admin,
+                    "notes": "Admin-only fee agreement (not shown on client portal).",
+                },
+            )
+            invoice, _ = Invoice.objects.get_or_create(
+                firm=firm,
+                number=f"INV-{timezone.localdate().year}-0001",
+                defaults={
+                    "fee_agreement": agreement,
+                    "case": sample_case,
+                    "client_account": client_acc,
+                    "issue_date": today,
+                    "due_date": today + timedelta(days=15),
+                    "amount": 50000,
+                    "description": "First installment",
+                    "created_by": admin,
+                },
+            )
+            if not invoice.payments.exists():
+                Payment.objects.create(
+                    firm=firm,
+                    invoice=invoice,
+                    amount=25000,
+                    paid_on=today,
+                    method="bank",
+                    reference="DEMO-TRX-1",
+                    received_by=admin,
+                )
+                from apps.billing.serializers import refresh_invoice_status
+
+                refresh_invoice_status(invoice)
+            Expense.objects.get_or_create(
+                firm=firm,
+                case=sample_case,
+                spent_on=today,
+                description="Demo court fee",
+                defaults={"amount": 2500, "category": "court_fee", "created_by": munshi},
+            )
+        if sample_case:
+            notice, _ = Notice.objects.get_or_create(
+                case=sample_case,
+                issued_to="Opposite party",
+                issue_date=today - timedelta(days=7),
+                defaults={
+                    "served_status": ServedStatus.PENDING,
+                    "service_mode": ServiceMode.REGISTERED_POST,
+                    "process_server": "Court process server",
+                    "notes": "Summons issued for appearance.",
+                },
+            )
+            NoticeAttempt.objects.get_or_create(
+                notice=notice,
+                attempt_date=today - timedelta(days=3),
+                defaults={
+                    "mode": ServiceMode.REGISTERED_POST,
+                    "result": "Awaiting acknowledgment",
+                    "recorded_by": munshi,
+                },
+            )
+            FirmTask.objects.get_or_create(
+                firm=firm,
+                title="Prepare written statement draft",
+                defaults={
+                    "case": sample_case,
+                    "description": "Draft WS and share with senior for review.",
+                    "status": TaskStatus.TODO,
+                    "priority": TaskPriority.HIGH,
+                    "due_date": HEARING_TARGET,
+                    "assignee": junior,
+                    "created_by": admin,
+                },
+            )
 
         self.stdout.write(self.style.SUCCESS("Demo data ready."))
         self.stdout.write(f"Hearing / report / reply target date: {HEARING_TARGET.isoformat()}")

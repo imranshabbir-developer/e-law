@@ -29,26 +29,37 @@ POSTGRES_PORT=5432
 cp .env.example .env
 ```
 
-### 2. Backend
+### 2. Backend (new laptop / fresh clone)
+
+**Migrations vs seeders (both are needed):**
+
+| Piece | What it does | Command |
+|-------|----------------|---------|
+| **Migrations** | Create empty tables/columns (schema only — no users/cases) | `python manage.py migrate` |
+| **Seeders** | Load Punjab master data + demo firm/users/cases | `seed_master_data` / `seed_demo_data` |
+
+You do **not** need to copy a Postgres dump between laptops for development. Clone the repo, create a local DB, then bootstrap:
 
 ```bash
 cd backend
 python -m venv .venv
 # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python scripts/ensure_db.py
-python manage.py migrate
-python manage.py seed_master_data
-python manage.py setup_reminder_schedule
-python manage.py createsuperuser  # or use seeded superadmin / Admin@12345
+python scripts/ensure_db.py          # creates Postgres DB if missing
+python manage.py bootstrap_local     # migrate + master seed + demo seed + reminders
 python manage.py runserver 8000
 ```
 
-### Demo users (recommended for QA)
+Equivalent step-by-step (same result):
 
 ```bash
-python manage.py seed_demo_data
+python manage.py migrate
+python manage.py seed_master_data      # provinces, districts, courts, stages…
+python manage.py seed_demo_data        # firm, all roles, sample cases (incl. 18 Dec hearings)
+python manage.py setup_reminder_schedule
 ```
+
+Re-run `bootstrap_local` anytime — seeders upsert and are safe to repeat.
 
 | Username | Password | Role | Sees |
 |----------|----------|------|------|
@@ -61,6 +72,13 @@ python manage.py seed_demo_data
 | `client_co` | `Demo@12345` | Client (company) | Punjab Traders cases only |
 
 Demo firm: **Malik & Associates** (Lahore) with sample civil, criminal, family and writ matters.
+
+Options:
+
+```bash
+python manage.py bootstrap_local --skip-demo     # schema + master only
+python manage.py bootstrap_local --skip-migrate  # reseed only
+```
 
 ### 3. Celery (optional for reminders)
 

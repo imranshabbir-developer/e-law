@@ -1,10 +1,15 @@
 from django.contrib import admin
 
-from .models import Case, Hearing, MiscApplication, Notice, Party
+from .models import Case, Hearing, MiscApplication, Notice, NoticeAttempt, Party
 
 
 class PartyInline(admin.TabularInline):
     model = Party
+    extra = 0
+
+
+class NoticeAttemptInline(admin.TabularInline):
+    model = NoticeAttempt
     extra = 0
 
 
@@ -16,6 +21,13 @@ class CaseAdmin(admin.ModelAdmin):
     inlines = [PartyInline]
 
 
+@admin.register(Notice)
+class NoticeAdmin(admin.ModelAdmin):
+    list_display = ("issued_to", "case", "issue_date", "served_status", "service_mode")
+    list_filter = ("served_status", "service_mode")
+    inlines = [NoticeAttemptInline]
+
+
 admin.site.register(Hearing)
-admin.site.register(Notice)
 admin.site.register(MiscApplication)
+admin.site.register(NoticeAttempt)

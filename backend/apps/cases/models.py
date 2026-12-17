@@ -207,6 +207,15 @@ class Hearing(TimeStampedModel):
         return f"{self.case_id} @ {self.hearing_date}"
 
 
+class ServiceMode(models.TextChoices):
+    PERSONAL = "personal", "Personal service"
+    REGISTERED_POST = "registered_post", "Registered post"
+    COURIER = "courier", "Courier"
+    AFFIXATION = "affixation", "Affixation"
+    PUBLICATION = "publication", "Publication"
+    OTHER = "other", "Other"
+
+
 class Notice(TimeStampedModel):
     case = models.ForeignKey(Case, on_delete=models.CASCADE, related_name="notices")
     issued_to = models.CharField(max_length=255)
@@ -214,10 +223,32 @@ class Notice(TimeStampedModel):
     served_status = models.CharField(
         max_length=16, choices=ServedStatus.choices, default=ServedStatus.PENDING
     )
+    service_mode = models.CharField(max_length=32, choices=ServiceMode.choices, blank=True)
+    return_date = models.DateField(null=True, blank=True)
+    acknowledgment_ref = models.CharField(max_length=128, blank=True)
+    process_server = models.CharField(max_length=255, blank=True)
     notes = models.TextField(blank=True)
 
     class Meta:
         ordering = ["-issue_date"]
+
+
+class NoticeAttempt(TimeStampedModel):
+    notice = models.ForeignKey(Notice, on_delete=models.CASCADE, related_name="attempts")
+    attempt_date = models.DateField()
+    mode = models.CharField(max_length=32, choices=ServiceMode.choices, blank=True)
+    result = models.CharField(max_length=64, blank=True)
+    notes = models.TextField(blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="notice_attempts",
+    )
+
+    class Meta:
+        ordering = ["-attempt_date", "-id"]
 
 
 class MiscApplication(TimeStampedModel):

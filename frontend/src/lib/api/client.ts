@@ -78,3 +78,54 @@ export async function api<T = unknown>(
   if (ct.includes("application/json")) return res.json();
   return res.blob() as Promise<T>;
 }
+
+/** Multipart upload helper — do not set Content-Type (browser sets boundary). */
+export async function apiForm<T = unknown>(
+  path: string,
+  formData: FormData,
+  method: "POST" | "PUT" | "PATCH" = "POST"
+): Promise<T> {
+  const headers = new Headers();
+  const token = await ensureCsrf();
+  if (token) headers.set("X-CSRFToken", token);
+
+  let res = await fetch(`${API_URL}${path}`, {
+    method,
+    headers,
+    body: formData,
+    credentials: "include",
+  });
+
+  if (res.status === 401) {
+    const refreshed = await fetch(`${API_URL}/api/auth/refresh/`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "X-CSRFToken": (await ensureCsrf()) || "" },
+    });
+    if (refreshed.ok) {
+      res = await fetch(`${API_URL}${path}`, {
+        method,
+        headers,
+        body: formData,
+        credentials: "include",
+      });
+    }
+  }
+
+  if (!res.ok) {
+    let payload: unknown = null;
+    try {
+      payload = await res.json();
+    } catch {
+      payload = await res.text();
+    }
+    const detail =
+      typeof payload === "object" && payload && "detail" in payload
+        ? String((payload as { detail: unknown }).detail)
+        : res.statusText;
+    throw new ApiError(detail, res.status, payload);
+  }
+
+  if (res.status === 204) return undefined as T;
+  return res.json();
+}

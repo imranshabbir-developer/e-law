@@ -47,7 +47,21 @@ type CaseDetail = {
   fir_number?: string;
   parties: { id: number; side: string; name: string; role: string }[];
   hearings: Hearing[];
-  notices: { id: number; issued_to: string; issue_date: string; served_status: string }[];
+  notices: {
+    id: number;
+    issued_to: string;
+    issue_date: string;
+    served_status: string;
+    service_mode?: string;
+    process_server?: string;
+    attempts?: {
+      id: number;
+      attempt_date: string;
+      mode: string;
+      result: string;
+      notes: string;
+    }[];
+  }[];
   misc_applications: { id: number; application_type: string; status: string; notes: string }[];
   city_conflict_warnings?: { title: string; city: string }[];
   duplicate_warnings?: { title: string }[];
@@ -145,6 +159,63 @@ export default function CaseDetailPage() {
       miscForm.reset();
       qc.invalidateQueries({ queryKey: ["case", id] });
     },
+  });
+
+  const noticeForm = useForm({
+    defaultValues: {
+      issued_to: "",
+      issue_date: new Date().toISOString().slice(0, 10),
+      served_status: "pending",
+      service_mode: "",
+      process_server: "",
+      notes: "",
+    },
+  });
+  const noticeMut = useMutation({
+    mutationFn: (body: Record<string, unknown>) =>
+      api(`/api/cases/${id}/notices/`, { method: "POST", body: JSON.stringify(body) }),
+    onSuccess: () => {
+      toast.success("Notice added");
+      noticeForm.reset({
+        issued_to: "",
+        issue_date: new Date().toISOString().slice(0, 10),
+        served_status: "pending",
+        service_mode: "",
+        process_server: "",
+        notes: "",
+      });
+      qc.invalidateQueries({ queryKey: ["case", id] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const attemptForm = useForm({
+    defaultValues: {
+      notice_id: "",
+      attempt_date: new Date().toISOString().slice(0, 10),
+      mode: "",
+      result: "",
+      notes: "",
+    },
+  });
+  const attemptMut = useMutation({
+    mutationFn: (payload: { notice_id: string; body: Record<string, unknown> }) =>
+      api(`/api/cases/notices/${payload.notice_id}/attempts/`, {
+        method: "POST",
+        body: JSON.stringify(payload.body),
+      }),
+    onSuccess: () => {
+      toast.success("Service attempt logged");
+      attemptForm.reset({
+        notice_id: "",
+        attempt_date: new Date().toISOString().slice(0, 10),
+        mode: "",
+        result: "",
+        notes: "",
+      });
+      qc.invalidateQueries({ queryKey: ["case", id] });
+    },
+    onError: (e: Error) => toast.error(e.message),
   });
 
   if (isLoading || !caseData) {
@@ -406,6 +477,130 @@ export default function CaseDetailPage() {
               <p>Side: {caseData.side_represented}</p>
               {caseData.is_criminal && <p>FIR: {caseData.fir_number || "—"}</p>}
               {caseData.subject && <p className="text-muted-foreground" dir="auto">{caseData.subject}</p>}
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>Notices / summons</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {caseData.notices.map((n) => (
+                <div key={n.id} className="rounded border border-border px-2 py-1.5 text-xs">
+                  <p className="font-medium">
+                    {n.issued_to} · {formatDate(n.issue_date)}
+                  </p>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    <Badge tone="muted">{n.served_status}</Badge>
+                    {n.service_mode && <Badge>{n.service_mode}</Badge>}
+                  </div>
+                  {(n.attempts || []).map((a) => (
+                    <p key={a.id} className="mt-1 text-2xs text-muted-foreground">
+                      Attempt {formatDate(a.attempt_date)}
+                      {a.mode ? ` · ${a.mode}` : ""}
+                      {a.result ? ` · ${a.result}` : ""}
+                    </p>
+                  ))}
+                </div>
+              ))}
+              <form
+                className="space-y-2 border-t border-border pt-2"
+                onSubmit={noticeForm.handleSubmit((v) =>
+                  noticeMut.mutate({
+                    ...v,
+                    service_mode: v.service_mode || "",
+                  })
+                )}
+              >
+                <Input placeholder="Issued to" {...noticeForm.register("issued_to", { required: true })} />
+                <Controller
+                  control={noticeForm.control}
+                  name="issue_date"
+                  render={({ field }) => (
+                    <ThemedDateField value={field.value} onChange={field.onChange} />
+                  )}
+                />
+                <Controller
+                  control={noticeForm.control}
+                  name="served_status"
+                  render={({ field }) => (
+                    <ThemedSelect
+                      value={field.value}
+                      onChange={field.onChange}
+                      options={[
+                        { value: "pending", label: "Pending" },
+                        { value: "served", label: "Served" },
+                        { value: "unserved", label: "Unserved" },
+                      ]}
+                    />
+                  )}
+                />
+                <Controller
+                  control={noticeForm.control}
+                  name="service_mode"
+                  render={({ field }) => (
+                    <ThemedSelect
+                      value={field.value}
+                      onChange={field.onChange}
+                      options={[
+                        { value: "personal", label: "Personal" },
+                        { value: "registered_post", label: "Registered post" },
+                        { value: "courier", label: "Courier" },
+                        { value: "affixation", label: "Affixation" },
+                        { value: "publication", label: "Publication" },
+                        { value: "other", label: "Other" },
+                      ]}
+                      placeholder="Service mode"
+                    />
+                  )}
+                />
+                <Input placeholder="Process server" {...noticeForm.register("process_server")} />
+                <Button size="sm" type="submit">
+                  Add notice
+                </Button>
+              </form>
+              <form
+                className="space-y-2 border-t border-border pt-2"
+                onSubmit={attemptForm.handleSubmit((v) =>
+                  attemptMut.mutate({
+                    notice_id: v.notice_id,
+                    body: {
+                      attempt_date: v.attempt_date,
+                      mode: v.mode || "",
+                      result: v.result,
+                      notes: v.notes,
+                    },
+                  })
+                )}
+              >
+                <p className="text-2xs font-medium text-muted-foreground">Log service attempt</p>
+                <Controller
+                  control={attemptForm.control}
+                  name="notice_id"
+                  rules={{ required: true }}
+                  render={({ field }) => (
+                    <ThemedSelect
+                      value={field.value}
+                      onChange={field.onChange}
+                      options={caseData.notices.map((n) => ({
+                        value: String(n.id),
+                        label: `${n.issued_to} (${formatDate(n.issue_date)})`,
+                      }))}
+                      placeholder="Notice"
+                    />
+                  )}
+                />
+                <Controller
+                  control={attemptForm.control}
+                  name="attempt_date"
+                  render={({ field }) => (
+                    <ThemedDateField value={field.value} onChange={field.onChange} />
+                  )}
+                />
+                <Input placeholder="Result" {...attemptForm.register("result")} />
+                <Button size="sm" type="submit">
+                  Add attempt
+                </Button>
+              </form>
             </CardContent>
           </Card>
           <Card>

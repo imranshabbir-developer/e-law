@@ -10,8 +10,13 @@ import { Topbar } from "./topbar";
 const titles: Record<string, string> = {
   "/app": "Dashboard",
   "/app/diary": "Court diary",
+  "/app/intake": "Matter intake",
   "/app/cases": "Cases",
   "/app/clients": "Clients",
+  "/app/documents": "Document vault",
+  "/app/tasks": "Tasks",
+  "/app/billing": "Fees & billing",
+  "/app/ops": "Junior ops KPIs",
   "/app/staff": "Users",
   "/app/reports": "Reports",
   "/app/audit": "Audit log",
